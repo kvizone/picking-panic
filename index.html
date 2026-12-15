@@ -2381,7 +2381,8 @@
   </div>
 
   <!-- Firebase: ranking (se não carregar, o jogo segue offline) -->
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="/jogos/nomes.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
   <script>
@@ -14110,6 +14111,8 @@
       btn.disabled = true;
       statusRelatorio(r.ids ? "Atualizando o nome..." : "Salvando no ranking...");
       const trocandoNome = !!r.ids;
+      // nome de quem tem conta na PRISMO não pode ser usado por outra pessoa no ranking
+      if (digitado && window.PRISMO_NOMES && !(await window.PRISMO_NOMES.checar(nome)).livre) { btn.disabled = false; return statusRelatorio(window.PRISMO_NOMES.MSG); }
       const res = await RANK.salvar(nome, r);
       btn.disabled = false;
       if (res.st === "offline") return statusRelatorio("Sem conexão com o ranking agora. Seus pontos ficam só neste turno.");
