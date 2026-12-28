@@ -3380,7 +3380,8 @@
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioContextClass) return;
-        audioCtx = new AudioContextClass();
+        audioCtx = new AudioContextClass({ latencyHint: "balanced" });
+        ruidosProntos.clear();
 
         masterGain = audioCtx.createGain();
         masterGain.gain.setValueAtTime(isMuted ? 0 : 0.65, audioCtx.currentTime);
@@ -3389,20 +3390,30 @@
         // Inicializar loops de ambiente
         SFX.iniciarAmbiente();
       }
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
+      acordarSom();
     }
+
+    // O celular para o som quando a pessoa troca de aplicativo, atende uma ligação ou bloqueia a tela.
+    // Qualquer toque liga de novo (no iPhone o estado se chama "interrupted", não "suspended").
+    function acordarSom() {
+      if (!audioCtx || audioCtx.state === "running" || audioCtx.state === "closed") return;
+      const p = audioCtx.resume(); if (p) p.catch(() => {});
+    }
+    for (const t of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(t, acordarSom, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) acordarSom(); });
+    const ruidosProntos = new Map();   // chiados já feitos, por duração
 
     // Criador de ruído branco
     function createNoiseBuffer(duration = 0.5) {
       if (!audioCtx) return null;
-      const bufferSize = audioCtx.sampleRate * duration;
+      if (ruidosProntos.has(duration)) return ruidosProntos.get(duration);
+      const bufferSize = Math.floor(audioCtx.sampleRate * duration);
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) {
         data[i] = Math.random() * 2 - 1;
       }
+      ruidosProntos.set(duration, buffer);
       return buffer;
     }
 
