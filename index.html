@@ -2108,20 +2108,20 @@
        <div class="inicio-col inicio-ranking">
         <div class="wms-etiqueta">
           <div class="et-titulo">ETIQUETA · RANKING</div>
-          <div class="et-sub" id="qs-semana">semana 00</div>
+          <div class="et-sub" id="qs-mes"></div>
           <div class="et-corte"></div>
-          <div class="et-destaque" id="quadro-semana">
+          <div class="et-destaque" id="quadro-mes">
             <canvas id="qs-rosto" width="20" height="20"></canvas>
             <div class="et-dest-txt">
-              <span class="bil-titulo">★ FUNCIONÁRIO DA SEMANA</span>
+              <span class="bil-titulo">★ FUNCIONÁRIO DO MÊS</span>
               <b id="qs-nome">Vaga aberta!</b>
-              <span id="qs-cargo">Jogue um turno e seja o primeiro da semana.</span>
+              <span id="qs-cargo">Jogue um turno e seja o primeiro do mês.</span>
               <span id="qs-pontos"></span>
             </div>
           </div>
           <div class="et-corte"></div>
           <div class="rk-abas">
-            <button type="button" class="rk-aba ativa" data-aba="semana">SEMANA</button>
+            <button type="button" class="rk-aba ativa" data-aba="mes">MÊS</button>
             <button type="button" class="rk-aba" data-aba="geral">GERAL</button>
           </div>
           <ol class="rk-lista" id="rk-lista"><li class="rk-vazio">Carregando ranking...</li></ol>
@@ -14130,7 +14130,7 @@
       if (res.st === "offline") return statusRelatorio("Sem conexão com o ranking agora. Seus pontos ficam só neste turno.");
       if (res.st !== "ok") return statusRelatorio("Não deu pra salvar agora. Toque em SALVAR pra tentar de novo.");
       if (digitado) RANK.guardarNome(digitado);
-      const pos = res.posicao ? ` Você ficou em <b>${res.posicao}º</b> na semana.` : "";
+      const pos = res.posicao ? ` Você ficou em <b>${res.posicao}º</b> no mês.` : "";
       statusRelatorio(trocandoNome ? `Nome atualizado pra <b>${escaparHtml(nome)}</b>.${pos}`
         : digitado ? `Salvo no ranking!${pos}`
         : `Salvo como <b>Visitante</b>.${pos} Escreva seu nome e toque em SALVAR pra trocar.`);
@@ -14148,15 +14148,11 @@
       appId: "1:224666420322:web:28356c0d38d1da14983d3b"
     };
     const RANK = {
-      db: null, uid: null, aba: "semana", top: { semana: null, geral: null },
-      semana: (() => {
-        // Semana ISO (segunda a domingo), tipo 2026-W47
-        const d = new Date(); const dia = (d.getDay() + 6) % 7;
-        d.setDate(d.getDate() - dia + 3);
-        const ano = d.getFullYear(); const jan4 = new Date(ano, 0, 4);
-        const sem = 1 + Math.round(((d - jan4) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
-        return `${ano}-W${String(sem).padStart(2, "0")}`;
-      })(),
+      db: null, uid: null, aba: "mes", top: { mes: null, geral: null },
+      // Ranking do mês. Fica na pasta "semanal" do banco porque as regras só aceitam chaves no formato AAAA-Wnn:
+      // o mês entra como 60 + número do mês (janeiro de 2027 = 2027-W61), que nunca se confunde com uma semana (até W53)
+      mes: (() => { const d = new Date(); return `${d.getFullYear()}-W${61 + d.getMonth()}`; })(),
+      nomeMes: new Date().toLocaleDateString("pt-BR", { month: "long", year: "numeric" }),
       chave(nome) {
         return String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 24);
       },
@@ -14175,7 +14171,7 @@
           }));
           firebase.auth().signInAnonymously().catch(() => {});
           const lista = (snap) => { const l = []; snap.forEach(c => { l.push({ k: c.key, ...c.val() }); }); return l.reverse(); };
-          this.db.ref("semanal/" + this.semana).orderByChild("pontos").limitToLast(10).on("value", sn => { this.top.semana = lista(sn); desenharRanking(); }, () => {});
+          this.db.ref("semanal/" + this.mes).orderByChild("pontos").limitToLast(10).on("value", sn => { this.top.mes = lista(sn); desenharRanking(); }, () => {});
           this.db.ref("ranking").orderByChild("pontos").limitToLast(10).on("value", sn => { this.top.geral = lista(sn); desenharRanking(); }, () => {});
         } catch (e) { this.db = null; desenharRanking(); }
       },
@@ -14188,17 +14184,17 @@
         return { nome: nome.slice(0, 16), pontos: r.total, quando: servidor ? { ".sv": "timestamp" } : firebase.database.ServerValue.TIMESTAMP,
                  pedidos: r.pedidos, segundos: r.segundos, cargo: r.cargo, disp: r.disp, versao: "1.1", uid: this.uid };
       },
-      // Cada turno vira uma linha nova no ranking geral e no da semana (pode repetir nome)
+      // Cada turno vira uma linha nova no ranking geral e no do mês (pode repetir nome)
       async salvar(nome, r) {
         if (!this.db) return { st: "offline" };
         try {
           const uid = await this.esperarLogin(6000);
           if (!uid) return { st: "offline" };
-          if (!r.ids) r.ids = { g: this.db.ref("ranking").push().key, w: this.db.ref("semanal/" + this.semana).push().key };
+          if (!r.ids) r.ids = { g: this.db.ref("ranking").push().key, w: this.db.ref("semanal/" + this.mes).push().key };
           const d = this.dados(nome, r);
-          await this.db.ref().update({ ["ranking/" + r.ids.g]: d, [`semanal/${this.semana}/${r.ids.w}`]: d });
+          await this.db.ref().update({ ["ranking/" + r.ids.g]: d, [`semanal/${this.mes}/${r.ids.w}`]: d });
           r.salvo = true;
-          const acima = await this.db.ref("semanal/" + this.semana).orderByChild("pontos").startAt(r.total + 1).once("value");
+          const acima = await this.db.ref("semanal/" + this.mes).orderByChild("pontos").startAt(r.total + 1).once("value");
           return { st: "ok", posicao: acima.numChildren() + 1 };
         } catch (e) { return { st: "erro" }; }
       },
@@ -14209,12 +14205,12 @@
         const corpo = JSON.stringify(this.dados(nome, r, true));
         const base = FIREBASE_CONFIG.databaseURL;
         navigator.sendBeacon(`${base}/ranking.json?auth=${this.token}`, new Blob([corpo], { type: "text/plain" }));
-        navigator.sendBeacon(`${base}/semanal/${this.semana}.json?auth=${this.token}`, new Blob([corpo], { type: "text/plain" }));
+        navigator.sendBeacon(`${base}/semanal/${this.mes}.json?auth=${this.token}`, new Blob([corpo], { type: "text/plain" }));
         r.salvo = true;
       }
     };
 
-    // Rostinho do Funcionário da semana: cores sorteadas pelo nome (sempre as mesmas pro mesmo nome)
+    // Rostinho do Funcionário do mês: cores sorteadas pelo nome (sempre as mesmas pro mesmo nome)
     function desenharRostoSemana(nome) {
       const cv = document.getElementById("qs-rosto");
       if (!cv) return;
@@ -14235,11 +14231,11 @@
     function desenharRanking() {
       const lista = document.getElementById("rk-lista");
       if (!lista) return;
-      document.getElementById("qs-semana").textContent = "semana " + RANK.semana.slice(-2);
+      document.getElementById("qs-mes").textContent = RANK.nomeMes;
       const eu = RANK.chave(document.getElementById("start-nome").value || RANK.nomeSalvo());
       const top = RANK.top[RANK.aba];
-      const sem = RANK.top.semana;
-      // Quadro do Funcionário da semana
+      const sem = RANK.top.mes;
+      // Quadro do Funcionário do mês
       if (sem && sem.length) {
         const f = sem[0];
         document.getElementById("qs-nome").textContent = f.nome;
@@ -14250,14 +14246,14 @@
         desenharRostoSemana(f.nome);
       } else {
         document.getElementById("qs-nome").textContent = "Vaga aberta!";
-        document.getElementById("qs-cargo").textContent = RANK.db ? "Jogue um turno e seja o primeiro da semana." : "Ranking offline agora.";
+        document.getElementById("qs-cargo").textContent = RANK.db ? "Jogue um turno e seja o primeiro do mês." : "Ranking offline agora.";
         document.getElementById("qs-cargo").classList.add("vazio");
         document.getElementById("qs-pontos").textContent = "";
         desenharRostoSemana("");
       }
       if (!RANK.db) { lista.innerHTML = '<li class="rk-vazio">Ranking offline agora.</li>'; return; }
       if (!top) { lista.innerHTML = '<li class="rk-vazio">Carregando ranking...</li>'; return; }
-      if (!top.length) { lista.innerHTML = `<li class="rk-vazio">${RANK.aba === "semana" ? "Ninguém jogou essa semana ainda." : "Ranking vazio. Seja o primeiro!"}</li>`; }
+      if (!top.length) { lista.innerHTML = `<li class="rk-vazio">${RANK.aba === "mes" ? "Ninguém jogou este mês ainda." : "Ranking vazio. Seja o primeiro!"}</li>`; }
       else lista.innerHTML = top.map((x, i) => `<li class="${RANK.chave(x.nome) === eu ? "eu" : ""}"><span class="rk-pos">${i + 1}º</span>` +
         `<span class="rk-nome">${escaparHtml(x.nome)}</span><span>${x.disp === "celular" ? "📱" : "💻"}</span><span class="rk-pts">${fmtPts(x.pontos)}</span></li>`).join("");
       const dentro = top.some(x => RANK.chave(x.nome) === eu);
