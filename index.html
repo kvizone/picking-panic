@@ -14172,7 +14172,8 @@
           firebase.auth().signInAnonymously().catch(() => {});
           const lista = (snap) => { const l = []; snap.forEach(c => { l.push({ k: c.key, ...c.val() }); }); return l.reverse(); };
           this.db.ref("semanal/" + this.mes).orderByChild("pontos").limitToLast(10).on("value", sn => { this.top.mes = lista(sn); desenharRanking(); }, () => {});
-          this.db.ref("ranking").orderByChild("pontos").limitToLast(10).on("value", sn => { this.top.geral = lista(sn); desenharRanking(); }, () => {});
+          // o geral só é lido quando alguém abre a aba
+          this.verGeral = () => { this.verGeral = null; this.db.ref("ranking").orderByChild("pontos").limitToLast(10).on("value", sn => { this.top.geral = lista(sn); desenharRanking(); }, () => {}); };
         } catch (e) { this.db = null; desenharRanking(); }
       },
       async esperarLogin(ms) {
@@ -14194,8 +14195,8 @@
           const d = this.dados(nome, r);
           await this.db.ref().update({ ["ranking/" + r.ids.g]: d, [`semanal/${this.mes}/${r.ids.w}`]: d });
           r.salvo = true;
-          const acima = await this.db.ref("semanal/" + this.mes).orderByChild("pontos").startAt(r.total + 1).once("value");
-          return { st: "ok", posicao: acima.numChildren() + 1 };
+          const acima = await this.db.ref("semanal/" + this.mes).orderByChild("pontos").startAt(r.total + 1).limitToFirst(50).once("value");   // conta só até o 50º: depois disso não mostra a posição
+          return { st: "ok", posicao: acima.numChildren() < 50 ? acima.numChildren() + 1 : 0 };
         } catch (e) { return { st: "erro" }; }
       },
       // Fechou a página no meio do turno: manda o resultado mesmo assim (sendBeacon sobrevive ao fechamento)
@@ -14513,6 +14514,7 @@
     });
     document.querySelectorAll(".rk-aba").forEach(b => b.addEventListener("click", () => {
       RANK.aba = b.dataset.aba;
+      if (RANK.aba === "geral" && RANK.verGeral) RANK.verGeral();
       document.querySelectorAll(".rk-aba").forEach(x => x.classList.toggle("ativa", x === b));
       desenharRanking();
     }));
